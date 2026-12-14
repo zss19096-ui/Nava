@@ -1,3 +1,4 @@
+
 name: Build Nava APK
 
 on:
@@ -15,32 +16,43 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP
+      - name: Find and extract project ZIP
         run: |
-          mkdir extracted
+          mkdir -p extracted
           ZIP_FILE=$(find . -maxdepth 1 -name 'Nava-android-project*.zip' | head -n 1)
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "Project ZIP not found"
+            echo "ERROR: Nava project ZIP not found"
             exit 1
           fi
+
           unzip -q "$ZIP_FILE" -d extracted
+
           PROJECT_FILE=$(find extracted -name settings.gradle.kts | head -n 1)
+
           if [ -z "$PROJECT_FILE" ]; then
-            echo "Android project not found"
+            echo "ERROR: Android project not found in ZIP"
             exit 1
           fi
+
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        run: |
-          echo "y" | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -50,6 +62,13 @@ jobs:
       - name: Fix Java and Kotlin JVM targets
         run: |
           FILE="$PROJECT_DIR/app/build.gradle.kts"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: app/build.gradle.kts not found"
+            exit 1
+          fi
+
+          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' "$FILE"
           sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' "$FILE"
           sed -i 's/JvmTarget.JVM_1_8/JvmTarget.JVM_17/g' "$FILE"
 
